@@ -29,6 +29,8 @@ def create_invoice():
 
         existing = conn.execute("SELECT * FROM invoices WHERE order_id = ?", (data["order_id"],)).fetchone()
         if existing:
+            if existing["status"] == "red":
+                return {"message": "该订单发票已冲红，不能重复开具"}, 409
             return dict(existing)
 
         invoice_no = generate_invoice_no(int(data["order_id"]))
@@ -50,3 +52,30 @@ def create_invoice():
         row = conn.execute("SELECT * FROM invoices WHERE id = ?", (cur.lastrowid,)).fetchone()
 
     return dict(row), 201
+
+
+@invoices_bp.post("/<int:invoice_id>/red", strict_slashes=False)
+def red_invoice(invoice_id):
+    data = request.get_json() or {}
+    red_reason = data.get("red_reason")
+    if not red_reason:
+        return {"message": "请填写冲红原因"}, 400
+
+    with get_connection() as conn:
+        invoice = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+        if not invoice:
+            return {"message": "发票不存在"}, 404
+        if invoice["status"] == "red":
+            return {"message": "该发票已冲红"}, 409
+
+        conn.execute(
+            """
+            UPDATE invoices
+            SET status = 'red', red_reason = ?, red_at = datetime('now', 'localtime')
+            WHERE id = ?
+            """,
+            (red_reason, invoice_id),
+        )
+        row = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+
+    return dict(row)

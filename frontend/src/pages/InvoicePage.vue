@@ -12,8 +12,17 @@ const form = reactive({
   tax_number: "",
   email: "",
 });
+const redForm = reactive({
+  invoice_id: null,
+  red_reason: "",
+});
+const showRedDialog = ref(false);
 
-const paidOrders = computed(() => orders.value.filter((order) => order.status === "paid"));
+const invoicedOrderIds = computed(() => new Set(invoices.value.map((inv) => inv.order_id)));
+
+const paidOrders = computed(() =>
+  orders.value.filter((order) => order.status === "paid" && !invoicedOrderIds.value.has(order.id))
+);
 
 async function loadData() {
   const [orderData, invoiceData] = await Promise.all([parkingApi.getOrders(), parkingApi.getInvoices()]);
@@ -29,6 +38,24 @@ async function createInvoice() {
     Object.assign(form, { order_id: "", buyer_name: "", tax_number: "", email: "" });
     await loadData();
     message.value = "电子发票已开具";
+  } catch (err) {
+    message.value = err.message;
+  }
+}
+
+function openRedDialog(invoice) {
+  redForm.invoice_id = invoice.id;
+  redForm.red_reason = "";
+  showRedDialog.value = true;
+}
+
+async function submitRed() {
+  message.value = "";
+  try {
+    await parkingApi.redInvoice(redForm.invoice_id, { red_reason: redForm.red_reason });
+    showRedDialog.value = false;
+    await loadData();
+    message.value = "发票已冲红";
   } catch (err) {
     message.value = err.message;
   }
@@ -75,6 +102,8 @@ onMounted(loadData);
               <th>抬头</th>
               <th>金额</th>
               <th>状态</th>
+              <th>冲红原因</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -84,10 +113,40 @@ onMounted(loadData);
               <td>{{ invoice.buyer_name }}</td>
               <td>¥{{ invoice.amount }}</td>
               <td><StatusBadge :status="invoice.status" /></td>
+              <td>{{ invoice.red_reason || "-" }}</td>
+              <td>
+                <button
+                  v-if="invoice.status === 'issued'"
+                  class="danger-button small"
+                  type="button"
+                  @click="openRedDialog(invoice)"
+                >
+                  冲红
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
+  </div>
+
+  <div v-if="showRedDialog" class="modal-overlay" @click.self="showRedDialog = false">
+    <div class="modal-panel">
+      <header class="modal-header">
+        <h3>冲红发票</h3>
+        <button class="close-button" type="button" @click="showRedDialog = false">×</button>
+      </header>
+      <form class="form-panel" @submit.prevent="submitRed">
+        <label>
+          冲红原因
+          <textarea v-model="redForm.red_reason" rows="4" required placeholder="请填写冲红原因"></textarea>
+        </label>
+        <div class="button-row">
+          <button type="button" class="secondary-button" @click="showRedDialog = false">取消</button>
+          <button type="submit" class="primary-button">确认冲红</button>
+        </div>
+      </form>
+    </div>
   </div>
 </template>

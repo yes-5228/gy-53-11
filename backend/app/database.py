@@ -65,8 +65,13 @@ def init_db():
                 amount REAL NOT NULL,
                 issued_at TEXT NOT NULL,
                 invoice_no TEXT NOT NULL UNIQUE,
-                status TEXT NOT NULL
+                status TEXT NOT NULL,
+                red_reason TEXT,
+                red_at TEXT
             );
+
+            ALTER TABLE invoices ADD COLUMN IF NOT EXISTS red_reason TEXT;
+            ALTER TABLE invoices ADD COLUMN IF NOT EXISTS red_at TEXT;
             """
         )
 
